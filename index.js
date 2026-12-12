@@ -1,4 +1,6 @@
 const express = require('express');
+const env = require("dotenv");
+env.config();
 const customerRouter = require("./router/Customer.router");
 const orderRouter = require("./router/Order.router");
 const productRouter = require("./router/Product.router");

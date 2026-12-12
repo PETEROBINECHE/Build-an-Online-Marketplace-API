@@ -5,10 +5,11 @@ const {
   deleteCustomer,
   retrieveCustomerProfile,
 } = require("../controllers/Customer.controllers");
+const upload = require("../middleware/multer");
 
 const router = require("express").Router();
 
-router.post("/createcustomer/new", createCustomer);
+router.post("/createcustomer/new", upload.single("profilepic"), createCustomer);
 
 router.get("/getone/customer/:id", retrieveCustomer);
 
