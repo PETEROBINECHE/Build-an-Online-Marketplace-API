@@ -13,6 +13,18 @@ const customerschema = mongoose.Schema({
         type: String,
         required: true
     },
+    password: {
+        type: String,
+        required: true
+    },
+    profilerPic: {
+        type: String,
+        required: true
+    },
+    profilerPicId: {
+        type: String,
+        required: true
+    },
     email: {
         type: String,
         required: true,

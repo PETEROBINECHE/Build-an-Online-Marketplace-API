@@ -17,6 +17,14 @@ const productschema = mongoose.Schema({
         type: String,
         required: true
     },
+    profilePic: {
+        type: String,
+        required: true
+    },
+    profilePicId: {
+        type: String,
+        required: true
+    },
     stock: {
         type: Boolean,
         required: true
