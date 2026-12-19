@@ -4,7 +4,7 @@ const brevo = new BrevoClient({
   apiKey: process.env.BREVO_API_KEY,
 });
 
-exports.sendEmail = async (something, res) => {
+exports.sendEmail = async (something) => {
     try {
         await brevo.transactionalEmails.sendTransacEmail({
             to: [{email: something.email}],
@@ -19,8 +19,15 @@ exports.sendEmail = async (something, res) => {
             }
         });
 
-        return true;
+        return {
+            success: true,
+            message: "Email sent successfully"
+        };
     } catch (error) {
-       throw error;
+        return {
+            success: false,
+            statusCode: error.statusCode || 500,
+            message: error.body?.message || error.message || "Failed to send email",
+        };
     }
 };

@@ -21,6 +21,10 @@ const customerschema = mongoose.Schema({
         type: String,
         required: true
     },
+    isactived: {
+        type: Boolean,
+        default: false
+    },
     profilerPicId: {
         type: String,
         required: true
