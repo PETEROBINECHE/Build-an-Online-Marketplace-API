@@ -1,4 +1,5 @@
 const customerModel = require("../models/Customer.models");
+var jwt = require("jsonwebtoken");
 const cloudinary = require("../helperFunction.js/cloudinary");
 const bcrypt = require("bcryptjs");
 const fs = require("fs");
@@ -22,9 +23,12 @@ exports.createCustomer = async (req, res) => {
 
     if (findEmail || findphoneNumber) {
       return res.status(404).json({
-        message: "customer already exist",
+        message: "customer already exist, LogIn",
       });
     }
+
+    const salt = await bcrypt.genSalt(10);
+    const hashPassword = await bcrypt.hash(req.body.password, salt);
 
     const sendpic = await cloudinary.uploader
       .upload(req.file.path)
@@ -37,9 +41,6 @@ exports.createCustomer = async (req, res) => {
           .json({ message: "cloudinary upload fail", err: err.message });
       });
 
-    const salt = await bcrypt.genSalt(10);
-    const hashPassword = await bcrypt.hash(req.body.password, salt);
-
     const customer = await customerModel.create({
       ...data,
       profilerPic: sendpic.secure_url,
@@ -47,21 +48,39 @@ exports.createCustomer = async (req, res) => {
       password: hashPassword,
     });
 
-    sendEmail({
-      email: data.email,
-      subject: "my first email",
-      textContent: "sending my first email to big sister",
+    const token = jwt.sign(
+      {
+        id: customer._id,
+        email: customer.email,
+        firstName: customer.firstName,
+      },
+      process.env.jwt_secret_key,
+      { expiresIn: "1d" },
+    );
+
+    const textContent = `Welcome to G0+ \n
+    ${customer.firstName} \n
+    click this link below to activate your account and get started \n
+    ${req.protocol}://${req.get("host")}/customer/activateAccount/${token}
+    `;
+
+    const emailResponse = await sendEmail({
+      email: customer.email,
+      subject: "G0+ Verification email",
+      textContent: textContent,
     });
 
-    if (sendEmail === true) {
-      res.status(200).json({
-        message: "Email sent successfully",
+    if (!emailResponse.success) {
+      return res.status(500).json({
+        message: "Unable to send verification email",
+        error: emailResponse.message,
       });
     }
 
+    const { email, lastName, firstName, _id } = customer;
     res.status(201).json({
       message: "customer creacted, check email for OTP",
-      datas: customer,
+      datas: { email, lastName, firstName, _id },
     });
 
     fs.unlink(req.file.path, (err) => {
@@ -176,6 +195,110 @@ exports.retrieveCustomerProfile = async (req, res) => {
     return res.status(200).json({
       message: "Customer profile successfully retrieved.",
       data: customer,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      message: "Something went wrong.",
+      error: error.message,
+    });
+  }
+};
+
+exports.loginAPI = async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    const findEmail = await customerModel.findOne({ email: email });
+    if (!findEmail) {
+      return res.status(500).json({
+        message: "invaild information.",
+      });
+    }
+
+    const checkpassword = bcrypt.compare(password, findEmail.password);
+    if (!checkpassword) {
+      return res.status(500).json({
+        message: "invaild information.",
+      });
+    }
+
+    if (!findEmail.isactived) {
+      const token = jwt.sign(
+        {
+          id: findEmail._id,
+          email: findEmail.email,
+          firstName: findEmail.firstName,
+        },
+        process.env.jwt_secret_key,
+        { expiresIn: "1d" },
+      );
+
+      const textContent = `Welcome to G0+ \n
+      ${findEmail.firstName} \n
+      click this link below to activate your account and get started \n
+      ${req.protocol}://${req.get("host")}/customer/activateAccount/${token}
+      `;
+
+      const emailResponse = await sendEmail({
+        email: findEmail.email,
+        subject: "G0+ Verification email",
+        textContent: textContent,
+      });
+
+      if (!emailResponse.success) {
+        return res.status(500).json({
+          message: "Unable to send verification email",
+          error: emailResponse.message,
+        });
+      };
+
+      return res.status(401).json({
+        message: "Account not yet verified"
+      })
+    };
+
+    const jsonwebtoken = jwt.sign(
+      { id: findEmail._id },
+      process.env.jwt_secret_key,
+      { expiresIn: "1d" },
+    );
+
+    return res.status(200).json({
+      message: "login successfully.",
+      data: {
+        jsonwebtoken,
+        id: findEmail._id,
+        email: findEmail.email
+      }
+    });
+  } catch (error) {
+    return res.status(500).json({
+      message: "Something went wrong.",
+      error: error.message,
+    });
+  }
+};
+
+exports.activateAccount = async (req, res) => {
+  try {
+    const token = req.params.token;
+
+    const verify = jwt.verify(token, process.env.jwt_secret_key);
+
+    const findCustomer = await customerModel.findOne({ _id: verify.id });
+    if (!findCustomer) {
+      return res.status(404).json({
+        message: "customer not found.",
+      });
+    }
+
+    findCustomer.isactived = true;
+    await findCustomer.save();
+
+    const { email, lastName, firstName, _id, profilerPic } = findCustomer;
+    res.status(200).json({
+      message: "Account actived successfully, pls Longin.",
+      data: { email, lastName, firstName, _id, profilerPic },
     });
   } catch (error) {
     return res.status(500).json({
